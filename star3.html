@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Milky Way Visualization</title>
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-color: rgb(8, 8, 20);
+        }
+
+        .container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        canvas {
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+        }
+
+        .controls {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 8px;
+            color: white;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        .controls label {
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        .controls input {
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <canvas id="milky-way"></canvas>
+    </div>
+
+    <div class="controls">
+        <label>
+            Star Density
+            <input type="range" id="density" min="100" max="1000" step="50" value="500">
+        </label>
+        <label>
+            Galaxy Brightness
+            <input type="range" id="brightness" min="0.1" max="0.4" step="0.05" value="0.25">
+        </label>
+    </div>
+
+    <script>
+        class MilkyWay {
+            constructor(canvasId, options = {}) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext('2d');
+                
+                this.options = {
+                    width: options.width || 800,
+                    height: options.height || 400,
+                    starDensity: options.starDensity || 500,
+                    galaxyBrightness: options.galaxyBrightness || 0.25,
+                    ...options
+                };
+
+                this.setup();
+                this.createStars();
+                this.createGalaxyPoints();
+                this.animate();
+            }
+
+            setup() {
+                this.canvas.width = this.options.width;
+                this.canvas.height = this.options.height;
+                
+                this.centerX = this.options.width / 2;
+                this.centerY = this.options.height / 2;
+
+                // Create gradient for the overall scene
+                this.backgroundGradient = this.ctx.createLinearGradient(
+                    this.centerX, 0,
+                    this.centerX, this.options.height
+                );
+                this.backgroundGradient.addColorStop(0, 'rgb(8, 8, 20)');
+                this.backgroundGradient.addColorStop(0.5, 'rgb(12, 12, 30)');
+                this.backgroundGradient.addColorStop(1, 'rgb(8, 8, 20)');
+            }
+
+            createStars() {
+                this.stars = Array.from({ length: this.options.starDensity }, () => ({
+                    x: Math.random() * this.options.width,
+                    y: Math.random() * this.options.height,
+                    size: 0.1 + Math.random() * 1.5,
+                    brightness: 0.2 + Math.random() * 0.8,
+                    color: Math.random() > 0.7 ? 
+                        `rgb(200, 220, 255)` :  // Bluish white
+                        `rgb(255, 255, 255)`,   // Pure white
+                    twinkleSpeed: 0.001 + Math.random() * 0.003,
+                    twinklePhase: Math.random() * Math.PI * 2
+                }));
+            }
+
+            createGalaxyPoints() {
+                const galaxyWidth = this.options.width * 0.8;
+                const galaxyHeight = this.options.height * 0.3;
+                const numPoints = 10000;
+                
+                this.galaxyPoints = Array.from({ length: numPoints }, () => {
+                    // Use gaussian distribution for more natural density
+                    const u = Math.random();
+                    const v = Math.random();
+                    const x = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+                    const y = Math.sqrt(-2 * Math.log(u)) * Math.sin(2 * Math.PI * v);
+                    
+                    return {
+                        x: this.centerX + (x * galaxyWidth * 0.15),
+                        y: this.centerY + (y * galaxyHeight * 0.15),
+                        size: 0.5 + Math.random(),
+                        opacity: 0.1 + Math.random() * 0.2,
+                        color: Math.random() > 0.5 ? 
+                            `rgba(255, 255, 255, ${this.options.galaxyBrightness})` :
+                            `rgba(220, 220, 255, ${this.options.galaxyBrightness})`
+                    };
+                });
+            }
+
+            drawStar(star) {
+                const time = Date.now() * star.twinkleSpeed;
+                const twinkle = 0.7 + 0.3 * Math.sin(time + star.twinklePhase);
+                
+                this.ctx.beginPath();
+                this.ctx.arc(star.x, star.y, star.size * twinkle, 0, Math.PI * 2);
+                this.ctx.fillStyle = star.color;
+                this.ctx.globalAlpha = star.brightness * twinkle;
+                this.ctx.fill();
+            }
+
+            drawGalaxy() {
+                // Draw the main bright band
+                this.ctx.globalAlpha = this.options.galaxyBrightness;
+                this.ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                
+                this.galaxyPoints.forEach(point => {
+                    this.ctx.beginPath();
+                    this.ctx.arc(point.x, point.y, point.size, 0, Math.PI * 2);
+                    this.ctx.fillStyle = point.color;
+                    this.ctx.globalAlpha = point.opacity;
+                    this.ctx.fill();
+                });
+
+                // Reset global alpha
+                this.ctx.globalAlpha = 1;
+            }
+
+            draw() {
+                // Clear and draw background
+                this.ctx.fillStyle = this.backgroundGradient;
+                this.ctx.fillRect(0, 0, this.options.width, this.options.height);
+
+                // Draw the galaxy band
+                this.drawGalaxy();
+
+                // Draw stars
+                this.stars.forEach(star => this.drawStar(star));
+            }
+
+            animate() {
+                this.draw();
+                requestAnimationFrame(() => this.animate());
+            }
+        }
+
+        let milkyWay;
+
+        function initMilkyWay() {
+            const container = document.querySelector('.container');
+            const width = Math.min(1200, container.offsetWidth - 40);
+            const height = width * 0.5;
+
+            milkyWay = new MilkyWay('milky-way', {
+                width,
+                height,
+                starDensity: 500,
+                galaxyBrightness: 0.25
+            });
+        }
+
+        window.addEventListener('load', initMilkyWay);
+
+        // Control handlers
+        document.getElementById('density').addEventListener('input', (e) => {
+            milkyWay.options.starDensity = parseInt(e.target.value);
+            milkyWay.createStars();
+        });
+
+        document.getElementById('brightness').addEventListener('input', (e) => {
+            milkyWay.options.galaxyBrightness = parseFloat(e.target.value);
+            milkyWay.createGalaxyPoints();
+        });
+
+        // Responsive handling
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(initMilkyWay, 250);
+        });
+    </script>
+</body>
+</html>

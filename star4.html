@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Milky Way Canvas Preview</title>
+  <style>
+    html,body { height:100%; margin:0; }
+    body { background: #000009; display:flex; align-items:stretch; }
+    canvas { display:block; width:100%; height:100vh; }
+    /* minimal overlay so you can see where the canvas is */
+    .note { position:fixed; left:12px; top:12px; color:#cfd6e6; font-family:Inter,system-ui,Arial; font-size:13px; background:rgba(0,0,0,0.25); padding:6px 8px; border-radius:8px; backdrop-filter: blur(4px); }
+  </style>
+</head>
+<body>
+  <div class="note">Milky Way preview (static). Resize the window to re-render.</div>
+  <canvas id="cosmicCanvas"></canvas>
+  <script>
+  // ---- Utility / setup ----
+  const canvas = document.getElementById('cosmicCanvas');
+  const ctx = canvas.getContext('2d');
+
+  function setSize() {
+    const dpr = Math.max(window.devicePixelRatio || 1, 1);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px';
+    canvas.style.height = window.innerHeight + 'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  window.addEventListener('resize', () => { setSize(); draw(); });
+  setSize();
+
+  // ---- Random helpers ----
+  function rnd(a,b){ return a + Math.random()*(b-a); }
+  function choice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  // Multi-octave sine-based offset to create "flamey" jag shapes (less squiggle, more gas-like)
+  function flameOffset(x, w, seed){
+    const fx = x / 200; // scale
+    const a = Math.sin(fx*1.2 + seed*1.1) * 0.6 + 0.4*Math.sin(fx*2.9 + seed*2.3) + 0.25*Math.sin(fx*5.7 + seed*0.7);
+    const jitter = (Math.random() - 0.5) * 0.35; // small noisy component
+    return (a + jitter) * w;
+  }
+
+  // Draw a soft elliptical cloud with blur (used for the bright band fog)
+  function drawSoftCloud(x,y,rX,rY,alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.filter = 'blur(' + Math.max(12, Math.round(Math.min(rX,rY)/2)) + 'px)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rX, rY, 0, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(240,240,250,1)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Draw a single star (small) with optional glow for larger ones
+  function drawStar(x,y,r,alpha,hue){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // core
+    ctx.beginPath();
+    ctx.fillStyle = `hsla(${hue}, 12%, ${85 + Math.random()*6}%, ${alpha})`;
+    ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fill();
+    // subtle halo for bigger stars
+    if (r > 1.2) {
+      ctx.filter = 'blur(' + (r*2.8) + 'px)';
+      ctx.globalAlpha = alpha * 0.6;
+      ctx.beginPath();
+      ctx.arc(x,y, r*2.5, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Main draw function
+  function draw(){
+    // clear
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    const W = canvas.width / (window.devicePixelRatio || 1);
+    const H = canvas.height / (window.devicePixelRatio || 1);
+
+    // background: very dark with a subtle radial brightness near center (keeps it close to B+W)
+    const bg = ctx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0, '#000008');
+    bg.addColorStop(0.45, '#00000c');
+    bg.addColorStop(0.5, '#050518');
+    bg.addColorStop(0.55, '#00000c');
+    bg.addColorStop(1, '#000008');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0,0,W,H);
+
+    // small vignette (very subtle)
+    const vign = ctx.createRadialGradient(W*0.5, H*0.5, Math.min(W,H)*0.15, W*0.5, H*0.5, Math.max(W,H)*0.9);
+    vign.addColorStop(0, 'rgba(255,255,255,0.02)');
+    vign.addColorStop(0.6, 'rgba(0,0,0,0)');
+    vign.addColorStop(1, 'rgba(0,0,0,0.25)');
+    ctx.fillStyle = vign;
+    ctx.fillRect(0,0,W,H);
+
+    // rotate context so the galaxy appears diagonal (like many night photos)
+    const angle = -Math.PI/6.6; // ~ -27 degrees (adjust for aesthetics)
+    ctx.save();
+    ctx.translate(W/2, H/2);
+    ctx.rotate(angle);
+    ctx.translate(-W/2, -H/2);
+
+    // band geometry
+    const bandCenterY = H/2;
+    const bandWidth = Math.max(120, H * 0.42);
+
+    // --- bright diffuse fog (built from large blurred ellipses) ---
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    // fewer, larger clouds for a soft, less noisy look
+    const cloudCount = Math.round(W / 90);
+    for (let i=0;i<cloudCount;i++){
+      const cx = rnd(-W*0.1, W*1.1);
+      const cy = bandCenterY + rnd(-bandWidth*0.5, bandWidth*0.5);
+      const rx = rnd(bandWidth*0.6, bandWidth*1.4);
+      const ry = rnd(bandWidth*0.12, bandWidth*0.35);
+      const alpha = rnd(0.06, 0.16);
+      drawSoftCloud(cx, cy, rx, ry, alpha);
+    }
+    ctx.restore();
+
+    // subtle inner glow gradient across the band (softens edges)
+    const bandGrad = ctx.createLinearGradient(0, bandCenterY - bandWidth*0.6, 0, bandCenterY + bandWidth*0.6);
+    bandGrad.addColorStop(0, 'rgba(240,240,246,0)');
+    bandGrad.addColorStop(0.3, 'rgba(242,242,246,0.05)');
+    bandGrad.addColorStop(0.5, 'rgba(244,244,248,0.14)');
+    bandGrad.addColorStop(0.7, 'rgba(242,242,246,0.06)');
+    bandGrad.addColorStop(1, 'rgba(240,240,246,0)');
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(0, bandCenterY - bandWidth*0.6, W, bandWidth*1.2);
+
+    // --- darker, thinner central lane with "flamey" jagged edges ---
+    ctx.save();
+    const darkW = bandWidth * 0.28;
+    ctx.beginPath();
+    const margin = 30;
+    // top edge (left->right)
+    for (let x = -margin, first=true; x <= W+margin; x += Math.max(18, W/120)){
+      const px = x;
+      const baseY = bandCenterY - darkW/2;
+      const off = flameOffset(x, darkW*0.9, 0.3);
+      const y = baseY + off;
+      if (first){ ctx.moveTo(px,y); first=false; } else { ctx.lineTo(px,y); }
+    }
+    // bottom edge (right->left)
+    for (let x = W+margin; x >= -margin; x -= Math.max(18, W/120)){
+      const px = x;
+      const baseY = bandCenterY + darkW/2;
+      // invert offset slightly for asymmetry
+      const off = -flameOffset(x*1.12, darkW*0.95, 1.7) * 0.9;
+      const y = baseY + off;
+      ctx.lineTo(px,y);
+    }
+    ctx.closePath();
+    // fill with a very deep desaturated tone
+    ctx.fillStyle = 'rgba(3,6,18,0.78)';
+    ctx.filter = 'blur(5px)';
+    ctx.fill();
+    ctx.filter = 'none';
+    ctx.restore();
+
+    // small dark tendrils/branches to break up the silhouette (gassy edges)
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = 'rgba(2,3,6,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i=0;i<10;i++){
+      const startX = rnd(-W*0.05, W*1.05);
+      let y = bandCenterY + rnd(-darkW*0.6, darkW*0.6);
+      ctx.moveTo(startX, y);
+      const segments = Math.round(rnd(6,14));
+      let curX = startX;
+      for (let s=0;s<segments;s++){
+        curX += rnd(10, W/30);
+        y += rnd(-darkW*0.5, darkW*0.5) * (1 - s/segments);
+        ctx.lineTo(curX, y);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore(); // restore rotation
+
+    // --- Stars: fewer, varied sizes, slightly bluish/pale palette ---
+    const totalStars = Math.round(W * H / 3200); // scale with area (keeps it tasteful)
+    for (let i=0;i<totalStars;i++){
+      const x = rnd(0,W);
+      const y = rnd(0,H);
+      // reduce likelihood of tiny stars inside the dark lane (so it's visibly darker)
+      // compute distance to rotated band center: rotate point by -angle and compare y
+      const cx = x - W/2; const cy = y - H/2;
+      const rx = cx * Math.cos(-angle) - cy * Math.sin(-angle) + W/2;
+      const ry = cx * Math.sin(-angle) + cy * Math.cos(-angle) + H/2;
+      const distToBand = Math.abs(ry - H/2);
+      let r = Math.random()*1.8 + 0.15;
+      let alpha = rnd(0.45, 0.95);
+      // if near the galactic band, bias to slightly more/bigger stars
+      if (distToBand < bandWidth*0.42) {
+        if (Math.random() < 0.22) { r = rnd(1.1, 2.6); alpha = rnd(0.7, 1); }
+        // slight extra chance of clusters
+        if (Math.random() < 0.06) {
+          // cluster: draw a few nearby bright stars
+          const count = Math.round(rnd(3,7));
+          for (let k=0;k<count;k++){
+            const sx = x + rnd(-20,20);
+            const sy = y + rnd(-10,10);
+            drawStar(sx, sy, rnd(0.6, 1.9), rnd(0.45, 0.95), rnd(205,220));
+          }
+        }
+      }
+      // keep palette pale (near-white with tiny cool bias)
+      drawStar(x, y, r, alpha * 0.9, rnd(205,220));
+    }
+
+    // --- Denser faint starfield overlay inside the band (soft, countless tiny sparks) ---
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const bandSparks = Math.round(W * H / 14000);
+    for (let i=0;i<bandSparks;i++){
+      // sample positions concentrated around the band center (in rotated space)
+      // choose along rotated coords for convenience
+      const rx = rnd(-W*0.1, W*1.1);
+      const ry = H/2 + (Math.random()-0.5) * bandWidth * 0.8;
+      // rotate point back into screen space (inverse transform)
+      const cx = rx - W/2; const cy = ry - H/2;
+      const sx = cx * Math.cos(angle) - cy * Math.sin(angle) + W/2;
+      const sy = cx * Math.sin(angle) + cy * Math.cos(angle) + H/2;
+      if (sx < -10 || sx > W+10 || sy < -10 || sy > H+10) continue;
+      drawStar(sx, sy, rnd(0.2, 0.9), rnd(0.12, 0.5), rnd(205,220));
+    }
+    ctx.restore();
+
+    // small foreground silhouette (optional minimal hill) - keeps composition grounded
+    const horizonH = Math.max(40, Math.round(H * 0.06));
+    ctx.save();
+    ctx.fillStyle = '#000006';
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    const hills = 6;
+    for (let i=0;i<=hills;i++){
+      const x = (i/hills)*W;
+      const y = H - horizonH - Math.abs(Math.sin(i*1.2))*horizonH*0.6 * Math.random();
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // done
+  }
+
+  // initial draw
+  draw();
+  </script>
+</body>
+</html>

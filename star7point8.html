@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Milky Way Dust Lane — Enhanced Preview</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #000;
+      }
+      #controls {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        z-index: 10;
+        color: #ddd;
+        font-family: system-ui, Segoe UI, Roboto, Arial;
+        max-width: 320px;
+        max-height: 80vh;
+        overflow-y: auto;
+        background: rgba(10, 10, 14, 0.6);
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.03);
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+      input[type="range"],
+      input[type="color"],
+      select {
+        width: 220px;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      .btn {
+        background: #222;
+        border: 1px solid #444;
+        color: #ddd;
+        padding: 6px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      #toggleButton {
+        position: fixed;
+        right: 12px;
+        top: 12px;
+        z-index: 11;
+      }
+      /* hidden state for controls */
+      #controls.hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="controls">
+      <div
+        style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"
+      >
+        <button id="regen" class="btn">Regenerate</button>
+        <button id="download" class="btn">Download PNG</button>
+        <button id="logValues" class="btn">Log Values</button>
+      </div>
+
+      <label
+        >Band angle
+        <input id="angle" type="range" min="-45" max="45" step="1" value="-25"
+      /></label>
+      <label
+        >Band thickness
+        <input id="thk" type="range" min="0" max="1" step="0.01" value="0.5"
+      /></label>
+      <label
+        >Dust intensity
+        <input
+          id="intensity"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.9"
+      /></label>
+      <label
+        >Dark lane strength
+        <input
+          id="darklane"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.7"
+      /></label>
+      <label
+        >Frazzle strength
+        <input
+          id="frazzle"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.8"
+      /></label>
+      <label
+        >Halo size factor
+        <input id="halo" type="range" min="0.2" max="2" step="0.01" value="1.0"
+      /></label>
+      <label
+        >Halo falloff
+        <input
+          id="falloff"
+          type="range"
+          min="0.5"
+          max="3"
+          step="0.01"
+          value="1.5"
+      /></label>
+
+      <label
+        >Taper style
+        <select id="taperStyle">
+          <option value="linear">Linear</option>
+          <option value="gaussian" selected>Gaussian</option>
+        </select>
+      </label>
+      <label
+        >Start taper
+        <input
+          id="taperStart"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0"
+      /></label>
+      <label
+        >End taper
+        <input id="taperEnd" type="range" min="0" max="1" step="0.01" value="0"
+      /></label>
+
+      <label
+        >Dust base color <input id="dustColor" type="color" value="#b4c0ff"
+      /></label>
+      <label
+        >Dust tint color <input id="tintColor" type="color" value="#ffeedd"
+      /></label>
+
+      <hr style="opacity: 0.12" />
+
+      <label
+        >Star count factor
+        <input
+          id="starCount"
+          type="range"
+          min="0.1"
+          max="3"
+          step="0.1"
+          value="1"
+      /></label>
+      <label
+        >Star color variation
+        <input
+          id="starColorVar"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.5"
+      /></label>
+      <label
+        >Star twinkle
+        <input
+          id="starTwinkle"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.3"
+      /></label>
+      <label
+        >Top/Bottom star bias
+        <input
+          id="starBias"
+          type="range"
+          min="-1"
+          max="1"
+          step="0.01"
+          value="0"
+      /></label>
+
+      <hr style="opacity: 0.12" />
+
+      <label
+        >Background Top <input id="bgTop" type="color" value="#000011"
+      /></label>
+      <label
+        >Background Bottom <input id="bgBottom" type="color" value="#001022"
+      /></label>
+      <label
+        >Background direction
+        <select id="bgDir">
+          <option value="vertical">Vertical</option>
+          <option value="diagonal">Diagonal</option>
+          <option value="radial">Radial</option>
+        </select>
+      </label>
+    </div>
+
+    <button id="toggleButton" class="btn">Hide Controls</button>
+
+    <canvas id="c"></canvas>
+
+    <script>
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      let DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+
+      function resize() {
+        DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+        canvas.width = Math.floor(innerWidth * DPR);
+        canvas.height = Math.floor(innerHeight * DPR);
+        canvas.style.width = innerWidth + "px";
+        canvas.style.height = innerHeight + "px";
+        starBaseCanvas.width = canvas.width;
+        starBaseCanvas.height = canvas.height;
+        starOverlayCanvas.width = canvas.width;
+        starOverlayCanvas.height = canvas.height;
+        dustCanvas.width = canvas.width;
+        dustCanvas.height = canvas.height;
+        blurredCanvas.width = canvas.width;
+        blurredCanvas.height = canvas.height;
+        regenerateStars(false);
+        regenerateDust();
+      }
+      addEventListener("resize", resize);
+
+      // RNG and helpers
+      function mulberry32(a) {
+        return function () {
+          var t = (a += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+      function smoothstep(t) {
+        return t * t * (3 - 2 * t);
+      }
+      function hashSimple(x, y) {
+        return fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123);
+      }
+      function fract(x) {
+        return x - Math.floor(x);
+      }
+      function noise2D(x, y) {
+        const xi = Math.floor(x),
+          yi = Math.floor(y);
+        const xf = x - xi,
+          yf = y - yi;
+        const a = hashSimple(xi, yi),
+          b = hashSimple(xi + 1, yi),
+          c = hashSimple(xi, yi + 1),
+          d = hashSimple(xi + 1, yi + 1);
+        const u = smoothstep(xf),
+          v = smoothstep(yf);
+        return lerp(lerp(a, b, u), lerp(c, d, u), v);
+      }
+      function fbm(x, y, octaves = 5) {
+        let v = 0,
+          amp = 0.5,
+          freq = 1;
+        for (let i = 0; i < octaves; i++) {
+          v += amp * noise2D(x * freq, y * freq);
+          freq *= 2;
+          amp *= 0.5;
+        }
+        return v;
+      }
+
+      // stars
+      let starField = [];
+      let starSeed = localStorage.getItem("milkyStarsSeed")
+        ? Number(localStorage.getItem("milkyStarsSeed"))
+        : Math.floor(Math.random() * 1e9);
+      let starBaseCanvas = document.createElement("canvas");
+      let starBaseCtx = starBaseCanvas.getContext("2d");
+      let starOverlayCanvas = document.createElement("canvas");
+      let starOverlayCtx = starOverlayCanvas.getContext("2d");
+
+      function regenerateStars(renewSeed = true) {
+        if (renewSeed) {
+          starSeed = Math.floor(Math.random() * 1e9);
+          localStorage.setItem("milkyStarsSeed", String(starSeed));
+        }
+        const rng = mulberry32(starSeed);
+        const w = canvas.width,
+          h = canvas.height;
+        const baseCount = (w * h) / 1200;
+        const factor = +document.getElementById("starCount").value;
+        const count = Math.max(10, Math.floor(baseCount * factor));
+        const colorVar = +document.getElementById("starColorVar").value;
+        const bias = +document.getElementById("starBias").value;
+        const exp = Math.exp(bias * 1.5); // bias -> exponent (bias=1 => exp~4.48 -> more top; bias=-1 => exp~0.223 -> more bottom)
+
+        starField = new Array(count);
+        for (let i = 0; i < count; i++) {
+          const x = Math.floor(rng() * w);
+          const yNorm = Math.pow(rng(), exp); // 0..1 biased
+          const y = Math.floor(yNorm * h);
+          const r = Math.pow(rng(), 2) * 1.8 * DPR;
+          const hue = 210 + (rng() - 0.5) * 80 * colorVar;
+          const brightness = 85 + Math.floor(rng() * 15);
+          const alpha = 0.55 + rng() * 0.45;
+          const seedOffset = Math.floor(rng() * 10000);
+          starField[i] = { x, y, r, hue, brightness, alpha, seedOffset };
+        }
+        starBaseCtx.clearRect(0, 0, w, h);
+        for (let s of starField) {
+          starBaseCtx.save();
+          starBaseCtx.globalCompositeOperation = "lighter";
+          starBaseCtx.fillStyle = `hsla(${s.hue},25%,${s.brightness}%,${s.alpha})`;
+          starBaseCtx.beginPath();
+          starBaseCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          starBaseCtx.fill();
+          if (s.r > 0.8) {
+            starBaseCtx.filter = "blur(" + s.r * 2.5 + "px)";
+            starBaseCtx.globalAlpha = s.alpha * 0.45;
+            starBaseCtx.beginPath();
+            starBaseCtx.arc(s.x, s.y, s.r * 2.5, 0, Math.PI * 2);
+            starBaseCtx.fill();
+            starBaseCtx.filter = "none";
+            starBaseCtx.globalAlpha = 1;
+          }
+          starBaseCtx.restore();
+        }
+        starOverlayCtx.clearRect(0, 0, w, h);
+      }
+
+      function hexToRgb(hex) {
+        const bigint = parseInt(hex.slice(1), 16);
+        return [(bigint >> 16) & 255, (bigint >> 8) & 255, bigint & 255];
+      }
+
+      // dust
+      let dustCanvas = document.createElement("canvas");
+      let dctx = dustCanvas.getContext("2d");
+      let blurredCanvas = document.createElement("canvas");
+      let bctx = blurredCanvas.getContext("2d");
+
+      function regenerateDust() {
+        const w = canvas.width,
+          h = canvas.height;
+        const angleDeg = +document.getElementById("angle").value;
+        const thickness = +document.getElementById("thk").value;
+        const intensity = +document.getElementById("intensity").value;
+        const darkLane = +document.getElementById("darklane").value;
+        const frazzle = +document.getElementById("frazzle").value;
+        const haloFactor = +document.getElementById("halo").value;
+        const falloff = +document.getElementById("falloff").value;
+        const taperStart = +document.getElementById("taperStart").value;
+        const taperEnd = +document.getElementById("taperEnd").value;
+        const taperStyle = document.getElementById("taperStyle").value;
+        const dustColor = hexToRgb(document.getElementById("dustColor").value);
+        const tintColor = hexToRgb(document.getElementById("tintColor").value);
+
+        const angle = (Math.PI / 180) * angleDeg;
+        const bandThickness = h * 0.08 + thickness * h * 0.25;
+        const haloThickness = bandThickness * haloFactor;
+
+        const img = dctx.createImageData(w, h);
+        const cosA = Math.cos(angle),
+          sinA = Math.sin(angle);
+        for (let px = 0; px < w; px++) {
+          for (let py = 0; py < h; py++) {
+            const idx = (py * w + px) * 4;
+            const cx = px - w / 2,
+              cy = py - h / 2;
+            const xRot = cx * cosA + cy * sinA;
+            const yRot = -cx * sinA + cy * cosA;
+
+            // taper factor along xRot (left/right separately). Support linear and gaussian styles.
+            let taperFactor = 1;
+            if (xRot < 0) {
+              const t = Math.min(1, Math.abs(xRot) / (w / 2));
+              if (taperStyle === "linear") {
+                taperFactor *= 1 - taperStart * t;
+              } else {
+                const g = 1 - Math.exp(-Math.pow(t * 2.2, 2));
+                taperFactor *= 1 - taperStart * g;
+              }
+            } else {
+              const t = Math.min(1, Math.abs(xRot) / (w / 2));
+              if (taperStyle === "linear") {
+                taperFactor *= 1 - taperEnd * t;
+              } else {
+                const g = 1 - Math.exp(-Math.pow(t * 2.2, 2));
+                taperFactor *= 1 - taperEnd * g;
+              }
+            }
+
+            const gauss = Math.exp(
+              -(yRot * yRot) / (2 * haloThickness * haloThickness * falloff)
+            );
+            const n = fbm(px * 0.0025, py * 0.002 + 1000, 5);
+            let density = gauss * (0.5 + n * 1.5) * intensity * taperFactor;
+            const laneGauss = Math.exp(
+              -(yRot * yRot) /
+                (2 * (bandThickness * 0.25) * (bandThickness * 0.25))
+            );
+            const laneNoise = fbm(px * 0.02, py * 0.02, 4);
+            const tendrilNoise = fbm(px * 0.05, py * 0.05, 2);
+            const laneMask =
+              laneGauss * (0.6 + 1.2 * laneNoise + frazzle * tendrilNoise);
+            density *= 1.0 - laneMask * darkLane;
+            density = Math.max(0, Math.min(1, density));
+            const base = dustColor,
+              tint = tintColor;
+            const r = Math.min(
+              255,
+              base[0] * density + tint[0] * density * 0.5
+            );
+            const g = Math.min(
+              255,
+              base[1] * density + tint[1] * density * 0.5
+            );
+            const b = Math.min(
+              255,
+              base[2] * density + tint[2] * density * 0.5
+            );
+            img.data[idx] = r;
+            img.data[idx + 1] = g;
+            img.data[idx + 2] = b;
+            img.data[idx + 3] = Math.floor(255 * Math.pow(density, 0.8));
+          }
+        }
+        dctx.putImageData(img, 0, 0);
+        bctx.clearRect(0, 0, w, h);
+        bctx.filter = "blur(" + DPR * 1.6 + "px)";
+        bctx.drawImage(dustCanvas, 0, 0);
+        bctx.filter = "none";
+      }
+
+      // render loop
+      let frame = 0;
+      function render() {
+        const w = canvas.width,
+          h = canvas.height;
+        starOverlayCtx.clearRect(0, 0, w, h);
+        const twinkle = +document.getElementById("starTwinkle").value;
+        if (twinkle > 0) {
+          for (let s of starField) {
+            const t = 0.5 + 0.5 * Math.sin(frame * 0.04 + s.seedOffset * 0.001);
+            const a = lerp(1 - twinkle, 1, t) * s.alpha;
+            starOverlayCtx.save();
+            starOverlayCtx.globalCompositeOperation = "lighter";
+            starOverlayCtx.fillStyle = `hsla(${s.hue},25%,${s.brightness}%,${a})`;
+            starOverlayCtx.beginPath();
+            starOverlayCtx.arc(
+              s.x,
+              s.y,
+              Math.max(0.15, s.r * 0.5),
+              0,
+              Math.PI * 2
+            );
+            starOverlayCtx.fill();
+            starOverlayCtx.restore();
+          }
+        }
+
+        ctx.clearRect(0, 0, w, h);
+
+        // draw background gradient (uses UI values)
+        try {
+          const top = document.getElementById("bgTop").value;
+          const bottom = document.getElementById("bgBottom").value;
+          const dir = document.getElementById("bgDir").value;
+          let g;
+          if (dir === "vertical") g = ctx.createLinearGradient(0, 0, 0, h);
+          else if (dir === "diagonal") g = ctx.createLinearGradient(0, 0, w, h);
+          else
+            g = ctx.createRadialGradient(
+              w / 2,
+              h / 2,
+              0,
+              w / 2,
+              h / 2,
+              Math.max(w, h)
+            );
+          g.addColorStop(0, top);
+          g.addColorStop(1, bottom);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        } catch (e) {
+          ctx.fillStyle = "#000";
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        ctx.drawImage(starBaseCanvas, 0, 0);
+        ctx.drawImage(starOverlayCanvas, 0, 0);
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(blurredCanvas, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
+        frame++;
+        requestAnimationFrame(render);
+      }
+
+      // UI hookups
+      document.getElementById("regen").addEventListener("click", () => {
+        regenerateStars(true);
+      });
+      [
+        "angle",
+        "thk",
+        "intensity",
+        "darklane",
+        "frazzle",
+        "halo",
+        "falloff",
+        "dustColor",
+        "tintColor",
+        "taperStart",
+        "taperEnd",
+        "taperStyle",
+      ].forEach((id) =>
+        document.getElementById(id).addEventListener("input", regenerateDust)
+      );
+      document.getElementById("starCount").addEventListener("input", () => {
+        regenerateStars(false);
+      });
+      document.getElementById("starColorVar").addEventListener("input", () => {
+        regenerateStars(false);
+      });
+      document.getElementById("starBias").addEventListener("input", () => {
+        regenerateStars(false);
+      });
+      document
+        .getElementById("starTwinkle")
+        .addEventListener("input", () => {});
+      document.getElementById("download").addEventListener("click", () => {
+        const link = document.createElement("a");
+        link.download = "milky-way.png";
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+      });
+
+      document.getElementById("logValues").addEventListener("click", () => {
+        const ids = [
+          "angle",
+          "thk",
+          "intensity",
+          "darklane",
+          "frazzle",
+          "halo",
+          "falloff",
+          "taperStart",
+          "taperEnd",
+          "taperStyle",
+          "dustColor",
+          "tintColor",
+          "starCount",
+          "starColorVar",
+          "starTwinkle",
+          "starBias",
+          "bgTop",
+          "bgBottom",
+          "bgDir",
+        ];
+        const values = {};
+        ids.forEach((id) => {
+          values[id] = document.getElementById(id).value;
+        });
+        console.log("Current control values:", values);
+      });
+
+      // toggle controls button (separate so it remains clickable when panel hidden)
+      const ctrl = document.getElementById("controls");
+      const toggleBtn = document.getElementById("toggleButton");
+      toggleBtn.addEventListener("click", () => {
+        const hidden = !ctrl.classList.toggle("hidden");
+        // If controls are now hidden, show button label "Show Controls" and vice versa.
+        toggleBtn.textContent = ctrl.classList.contains("hidden")
+          ? "Show Controls"
+          : "Hide Controls";
+      });
+
+      // init
+      starBaseCanvas.width = innerWidth * DPR;
+      starBaseCanvas.height = innerHeight * DPR;
+      starOverlayCanvas.width = innerWidth * DPR;
+      starOverlayCanvas.height = innerHeight * DPR;
+      dustCanvas.width = innerWidth * DPR;
+      dustCanvas.height = innerHeight * DPR;
+      blurredCanvas.width = innerWidth * DPR;
+      blurredCanvas.height = innerHeight * DPR;
+      regenerateStars(false);
+      regenerateDust();
+      resize();
+      render();
+    </script>
+  </body>
+</html>

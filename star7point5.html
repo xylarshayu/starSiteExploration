@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Milky Way Dust Lane — Canvas</title>
+  <style>
+    html,body{height:100%;margin:0;background:#000}
+    #controls{position:fixed;left:12px;top:12px;z-index:10;color:#ddd;font-family:system-ui,Segoe UI,Roboto,Arial}
+    label{display:block;font-size:12px;margin-top:8px}
+    input[type=range],input[type=color]{width:220px}
+    canvas{display:block;width:100vw;height:100vh}
+    .btn{background:#222;border:1px solid #444;color:#ddd;padding:6px 8px;border-radius:6px;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button id="regen" class="btn">Regenerate</button>
+      <button id="download" class="btn">Download PNG</button>
+    </div>
+    <label>Band angle <input id="angle" type="range" min="-45" max="45" step="1" value="-25"></label>
+    <label>Band thickness <input id="thk" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+    <label>Dust intensity <input id="intensity" type="range" min="0" max="1" step="0.01" value="0.9"></label>
+    <label>Dark lane strength <input id="darklane" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+    <label>Frazzle strength <input id="frazzle" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+    <label>Bright halo size <input id="halo" type="range" min="0.5" max="2" step="0.01" value="1"></label>
+    <label>Dust color (base) <input id="dustColor" type="color" value="#b4b8ff"></label>
+    <label>Dust color (tint) <input id="dustTint" type="color" value="#ffffff"></label>
+  </div>
+
+  <canvas id="c"></canvas>
+
+  <script>
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  let DPR = Math.max(1, window.devicePixelRatio || 1);
+
+  function resize(){
+    DPR = Math.max(1, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(innerWidth * DPR);
+    canvas.height = Math.floor(innerHeight * DPR);
+    canvas.style.width = innerWidth + 'px';
+    canvas.style.height = innerHeight + 'px';
+    render();
+  }
+  addEventListener('resize', resize);
+
+  function hash(x,y){return fract(Math.sin(x*127.1 + y*311.7)*43758.5453123);} 
+  function fract(x){return x - Math.floor(x);} 
+  function lerp(a,b,t){return a+(b-a)*t;} 
+  function smoothstep(t){return t*t*(3-2*t);} 
+  function noise2D(x,y){
+    const xi=Math.floor(x), yi=Math.floor(y);
+    const xf=x-xi, yf=y-yi;
+    const a=hash(xi,yi), b=hash(xi+1,yi), c=hash(xi,yi+1), d=hash(xi+1,yi+1);
+    const u=smoothstep(xf), v=smoothstep(yf);
+    return lerp(lerp(a,b,u), lerp(c,d,u), v);
+  }
+  function fbm(x,y,octaves=5){
+    let v=0,amp=0.5,freq=1;
+    for(let i=0;i<octaves;i++){v+=amp*noise2D(x*freq,y*freq);freq*=2;amp*=0.5;}
+    return v;
+  }
+
+  function drawStars(ctx,w,h){
+    ctx.clearRect(0,0,w,h);
+    const starCount=Math.floor((w*h)/1200);
+    for(let i=0;i<starCount;i++){
+      const x=Math.random()*w,y=Math.random()*h;
+      const r=Math.pow(Math.random(),2)*1.8*DPR;
+      const bright=Math.floor(180+Math.random()*75);
+      ctx.beginPath();
+      ctx.fillStyle=`rgba(${bright},${200+Math.random()*55|0},${230|0},${0.9*Math.random()+0.1})`;
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  function hexToRgb(hex){
+    const bigint=parseInt(hex.slice(1),16);
+    return {r:(bigint>>16)&255,g:(bigint>>8)&255,b:bigint&255};
+  }
+
+  function render(){
+    const w=canvas.width,h=canvas.height;
+    const stars=document.createElement('canvas');stars.width=w;stars.height=h;
+    const sctx=stars.getContext('2d');
+    drawStars(sctx,w,h);
+
+    const dust=document.createElement('canvas');dust.width=w;dust.height=h;
+    const dctx=dust.getContext('2d');
+
+    const angleDeg=+document.getElementById('angle').value;
+    const thickness=+document.getElementById('thk').value;
+    const intensity=+document.getElementById('intensity').value;
+    const darkLane=+document.getElementById('darklane').value;
+    const frazzle=+document.getElementById('frazzle').value;
+    const halo=+document.getElementById('halo').value;
+    const baseColor=hexToRgb(document.getElementById('dustColor').value);
+    const tintColor=hexToRgb(document.getElementById('dustTint').value);
+
+    const angle=Math.PI/180*angleDeg;
+
+    const bandThickness=(h*0.08)+(thickness*h*0.25);
+
+    const img=dctx.createImageData(w,h);
+    const cosA=Math.cos(angle), sinA=Math.sin(angle);
+    for(let px=0;px<w;px++){
+      for(let py=0;py<h;py++){
+        const idx=(py*w+px)*4;
+        const cx=px-w/2, cy=py-h/2;
+        const xRot=cx*cosA+cy*sinA;
+        const yRot=-cx*sinA+cy*cosA;
+
+        const gauss=Math.exp(-(yRot*yRot)/(2*(bandThickness*bandThickness)*halo));
+        const n=fbm(px*0.0025, py*0.002+1000, 5);
+        let density=gauss*(0.5+n*1.5)*intensity;
+
+        // Dark lane with noisy, tendril edges
+        const laneGauss=Math.exp(-(yRot*yRot)/(2*(bandThickness*0.25)*(bandThickness*0.25)));
+        const laneNoise=fbm(px*0.02, py*0.02, 4);
+        const tendrilNoise=fbm(px*0.05, py*0.05, 2);
+        const laneMask=laneGauss*(0.6+1.2*laneNoise+frazzle*tendrilNoise);
+        density*=1.0-(laneMask*darkLane);
+
+        density=Math.max(0,Math.min(1,density));
+
+        const r=Math.min(255, baseColor.r*(1-density)+tintColor.r*density);
+        const g=Math.min(255, baseColor.g*(1-density)+tintColor.g*density);
+        const b=Math.min(255, baseColor.b*(1-density)+tintColor.b*density);
+
+        img.data[idx]=r;
+        img.data[idx+1]=g;
+        img.data[idx+2]=b;
+        img.data[idx+3]=Math.floor(255*Math.pow(density,0.8));
+      }
+    }
+    dctx.putImageData(img,0,0);
+
+    const blurred=document.createElement('canvas');blurred.width=w;blurred.height=h;
+    const bctx=blurred.getContext('2d');
+    bctx.filter='blur('+(DPR*1.6)+'px)';
+    bctx.drawImage(dust,0,0);
+    bctx.filter='none';
+
+    ctx.clearRect(0,0,w,h);
+    ctx.drawImage(stars,0,0);
+
+    ctx.globalCompositeOperation='screen';
+    ctx.globalAlpha=0.9;
+    ctx.drawImage(blurred,0,0);
+
+    ctx.globalCompositeOperation='source-over';
+    ctx.globalAlpha=1;
+  }
+
+  document.getElementById('regen').addEventListener('click', render);
+  document.getElementById('angle').addEventListener('input', render);
+  document.getElementById('thk').addEventListener('input', render);
+  document.getElementById('intensity').addEventListener('input', render);
+  document.getElementById('darklane').addEventListener('input', render);
+  document.getElementById('frazzle').addEventListener('input', render);
+  document.getElementById('halo').addEventListener('input', render);
+  document.getElementById('dustColor').addEventListener('input', render);
+  document.getElementById('dustTint').addEventListener('input', render);
+  document.getElementById('download').addEventListener('click',()=>{
+    const link=document.createElement('a');
+    link.download='milky-way.png';
+    link.href=canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  resize();
+  </script>
+</body>
+</html>
