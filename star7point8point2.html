@@ -74,6 +74,7 @@
         <button id="download" class="btn">Download PNG</button>
         <button id="logValues" class="btn">Log Values</button>
         <button id="importValues" class="btn">Import Values</button>
+        <button id="loadDefaults" class="btn">Load Defaults</button>
       </div>
 
       <!-- Controls will be dynamically generated here -->
@@ -85,43 +86,79 @@
     <!-- main artwork canvas -->
     <canvas id="c"></canvas>
 
+    <script id="default-values-data" type="application/json">
+    {
+      "angle": 0,
+      "thk": 0.9,
+      "intensity": 1,
+      "darklane": 0.7,
+      "frazzle": 0.75,
+      "halo": 0.28,
+      "falloff": 1.2,
+      "taperStyle": "linear",
+      "taperStart": 0.38,
+      "taperEnd": 0.41,
+      "dustColor": "#b4c0ff",
+      "tintColor": "#ffeedd",
+      "starCount": 0.4,
+      "starColorVar": 0.5,
+      "starTwinkle": 0.3,
+      "starBias": 0.08,
+      "bgTop": "#000011",
+      "bgBottom": "#001022",
+      "bgDir": "vertical",
+      "vignetteTL": 0.74,
+      "vignetteTR": 0.72,
+      "vignetteBL": 0.3,
+      "vignetteBR": 0.74,
+      "vignetteTop": 0.71,
+      "vignetteBottom": 0.2,
+      "vignetteLeft": 0.72,
+      "vignetteRight": 0.66
+    }
+    </script>
+
     <script>
+      // Load default values from JSON file synchronously before anything else
+      const defaultValuesElement = document.getElementById('default-values-data');
+      const defaultValues = JSON.parse(defaultValuesElement.textContent);
+
       // === ControlConfig - Centralized control definitions with metadata ===
       const ControlConfig = {
         // Dust controls
-        angle: { type: 'range', min: -45, max: 45, step: 1, default: -25, category: 'dust' },
-        thk: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.5, category: 'dust' },
-        intensity: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.9, category: 'dust' },
-        darklane: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.7, category: 'dust' },
-        frazzle: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.8, category: 'dust' },
-        halo: { type: 'range', min: 0.2, max: 2, step: 0.01, default: 1.0, category: 'dust' },
-        falloff: { type: 'range', min: 0.5, max: 3, step: 0.01, default: 1.5, category: 'dust' },
-        taperStyle: { type: 'select', options: ['linear', 'gaussian'], default: 'gaussian', category: 'dust' },
-        taperStart: { type: 'range', min: 0, max: 1, step: 0.01, default: 0, category: 'dust' },
-        taperEnd: { type: 'range', min: 0, max: 1, step: 0.01, default: 0, category: 'dust' },
-        dustColor: { type: 'color', default: '#b4c0ff', category: 'dust' },
-        tintColor: { type: 'color', default: '#ffeedd', category: 'dust' },
+        angle: { type: 'range', min: -45, max: 45, step: 1, default: defaultValues.angle, category: 'dust' },
+        thk: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.thk, category: 'dust' },
+        intensity: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.intensity, category: 'dust' },
+        darklane: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.darklane, category: 'dust' },
+        frazzle: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.frazzle, category: 'dust' },
+        halo: { type: 'range', min: 0.2, max: 2, step: 0.01, default: defaultValues.halo, category: 'dust' },
+        falloff: { type: 'range', min: 0.5, max: 3, step: 0.01, default: defaultValues.falloff, category: 'dust' },
+        taperStyle: { type: 'select', options: ['linear', 'gaussian'], default: defaultValues.taperStyle, category: 'dust' },
+        taperStart: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.taperStart, category: 'dust' },
+        taperEnd: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.taperEnd, category: 'dust' },
+        dustColor: { type: 'color', default: defaultValues.dustColor, category: 'dust' },
+        tintColor: { type: 'color', default: defaultValues.tintColor, category: 'dust' },
 
         // Star controls
-        starCount: { type: 'range', min: 0.1, max: 3, step: 0.1, default: 1, category: 'stars' },
-        starColorVar: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.5, category: 'stars' },
-        starTwinkle: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.3, category: 'stars' },
-        starBias: { type: 'range', min: -1, max: 1, step: 0.01, default: 0, category: 'stars' },
+        starCount: { type: 'range', min: 0.1, max: 3, step: 0.1, default: defaultValues.starCount, category: 'stars' },
+        starColorVar: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.starColorVar, category: 'stars' },
+        starTwinkle: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.starTwinkle, category: 'stars' },
+        starBias: { type: 'range', min: -1, max: 1, step: 0.01, default: defaultValues.starBias, category: 'stars' },
 
         // Background controls
-        bgTop: { type: 'color', default: '#000011', category: 'background' },
-        bgBottom: { type: 'color', default: '#001022', category: 'background' },
-        bgDir: { type: 'select', options: ['vertical', 'diagonal', 'radial'], default: 'vertical', category: 'background' },
+        bgTop: { type: 'color', default: defaultValues.bgTop, category: 'background' },
+        bgBottom: { type: 'color', default: defaultValues.bgBottom, category: 'background' },
+        bgDir: { type: 'select', options: ['vertical', 'diagonal', 'radial'], default: defaultValues.bgDir, category: 'background' },
 
         // Vignette controls
-        vignetteTL: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.3, category: 'vignette' },
-        vignetteTR: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.3, category: 'vignette' },
-        vignetteBL: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.3, category: 'vignette' },
-        vignetteBR: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.3, category: 'vignette' },
-        vignetteTop: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.2, category: 'vignette' },
-        vignetteBottom: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.2, category: 'vignette' },
-        vignetteLeft: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.2, category: 'vignette' },
-        vignetteRight: { type: 'range', min: 0, max: 1, step: 0.01, default: 0.2, category: 'vignette' }
+        vignetteTL: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteTL, category: 'vignette' },
+        vignetteTR: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteTR, category: 'vignette' },
+        vignetteBL: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteBL, category: 'vignette' },
+        vignetteBR: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteBR, category: 'vignette' },
+        vignetteTop: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteTop, category: 'vignette' },
+        vignetteBottom: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteBottom, category: 'vignette' },
+        vignetteLeft: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteLeft, category: 'vignette' },
+        vignetteRight: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteRight, category: 'vignette' }
       };
 
       // === ControlRenderer - Generate HTML controls from configuration ===
@@ -500,6 +537,20 @@
             } catch (e) {
               alert('Invalid JSON format: ' + e.message);
             }
+          });
+
+          this.on('loadDefaults', 'click', () => {
+            // Apply default values from the loaded JSON file
+            controlManager.setAllValues(defaultValues);
+
+            // Regenerate stars and dust with the default values
+            regenerateDust(true);
+            regenerateStars(true);
+
+            // Render once to apply all effects immediately
+            renderOnce();
+
+            alert('Default values loaded and applied successfully.');
           });
 
           this.on('toggleButton', 'click', () => {
