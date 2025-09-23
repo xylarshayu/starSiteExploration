@@ -73,6 +73,7 @@
         <button id="regen" class="btn">Regenerate</button>
         <button id="download" class="btn">Download PNG</button>
         <button id="logValues" class="btn">Log Values</button>
+        <button id="importValues" class="btn">Import Values</button>
       </div>
 
       <label
@@ -871,7 +872,55 @@
         ids.forEach((id) => {
           values[id] = document.getElementById(id).value;
         });
-        console.log("Current control values:", values);
+        console.log("Current control values:");
+        console.log(values);
+      });
+
+      document.getElementById("importValues").addEventListener("click", () => {
+        const jsonInput = prompt("Paste the control values JSON here:");
+        if (!jsonInput) return;
+
+        try {
+          const values = JSON.parse(jsonInput);
+
+          // Validate that we have the expected structure
+          if (typeof values !== 'object' || values === null) {
+            alert("Invalid JSON: must be an object");
+            return;
+          }
+
+          const ids = [
+            "angle", "thk", "intensity", "darklane", "frazzle", "halo", "falloff",
+            "taperStart", "taperEnd", "taperStyle", "dustColor", "tintColor",
+            "starCount", "starColorVar", "starTwinkle", "starBias",
+            "bgTop", "bgBottom", "bgDir",
+            "vignetteTL", "vignetteTR", "vignetteBL", "vignetteBR",
+            "vignetteTop", "vignetteBottom", "vignetteLeft", "vignetteRight"
+          ];
+
+          let applied = 0;
+          ids.forEach((id) => {
+            if (values.hasOwnProperty(id)) {
+              const element = document.getElementById(id);
+              if (element) {
+                element.value = values[id];
+                applied++;
+              }
+            }
+          });
+
+          if (applied > 0) {
+            // Trigger regeneration for controls that need it
+            regenerateDust(true);
+            regenerateStars(false);
+            if (!animating) renderOnce();
+            alert(`Successfully applied ${applied} control values`);
+          } else {
+            alert("No valid control values found in the JSON");
+          }
+        } catch (e) {
+          alert("Invalid JSON format: " + e.message);
+        }
       });
 
       const ctrl = document.getElementById("controls");
