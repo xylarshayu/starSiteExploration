@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Milky Way Dust Lane — Enhanced Preview (Optimized)</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #000;
+      }
+      #controls {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        z-index: 10;
+        color: #ddd;
+        font-family: system-ui, Segoe UI, Roboto, Arial;
+        max-width: 320px;
+        max-height: 80vh;
+        overflow-y: auto;
+        background: rgba(10, 10, 14, 0.6);
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.03);
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+      input[type="range"],
+      input[type="color"],
+      select {
+        width: 220px;
+      }
+      canvas#c {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        z-index: 1;
+        position: fixed;
+        left: 0;
+        top: 0;
+      }
+      .btn {
+        background: #222;
+        border: 1px solid #444;
+        color: #ddd;
+        padding: 6px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      #toggleButton {
+        position: fixed;
+        right: 12px;
+        top: 12px;
+        z-index: 11;
+      }
+      /* hidden state for controls */
+      #controls.hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="controls">
+      <div
+        style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"
+      >
+        <button id="regen" class="btn">Regenerate</button>
+        <button id="download" class="btn">Download PNG</button>
+        <button id="logValues" class="btn">Log Values</button>
+        <button id="importValues" class="btn">Import Values</button>
+        <button id="loadDefaults" class="btn">Load Defaults</button>
+      </div>
+
+      <!-- Controls will be dynamically generated here -->
+      <div id="dynamicControls"></div>
+    </div>
+
+    <button id="toggleButton" class="btn">Hide Controls</button>
+
+    <!-- main artwork canvas -->
+    <canvas id="c"></canvas>
+
+    <script id="default-values-data" type="application/json">
+    {
+      "angle": -42,
+      "thk": 0.9,
+      "intensity": 1,
+      "darklane": 0.7,
+      "frazzle": 0.75,
+      "halo": 0.28,
+      "falloff": 1.2,
+      "taperStyle": "linear",
+      "taperStart": 0.29,
+      "taperEnd": 0.93,
+      "widthTaperStart": 0,
+      "widthTaperEnd": 0.49,
+      "dustColor": "#b4c0ff",
+      "tintColor": "#ffeedd",
+      "starCount": 0.4,
+      "starColorVar": 0.5,
+      "starTwinkle": 0.3,
+      "starBias": 0.08,
+      "bgTop": "#000011",
+      "bgBottom": "#240700",
+      "bgDir": "vertical",
+      "vignetteTL": 0.74,
+      "vignetteTR": 0.95,
+      "vignetteBL": 0.3,
+      "vignetteBR": 0.74,
+      "vignetteTop": 0.82,
+      "vignetteBottom": 0.76,
+      "vignetteLeft": 0.72,
+      "vignetteRight": 0.66
+    }
+    </script>
+
+    <script>
+      // Load default values from JSON file synchronously before anything else
+      const defaultValuesElement = document.getElementById('default-values-data');
+      const defaultValues = JSON.parse(defaultValuesElement.textContent);
+
+      // === ControlConfig - Centralized control definitions with metadata ===
+      const ControlConfig = {
+        // Dust controls
+        angle: { type: 'range', min: -45, max: 45, step: 1, default: defaultValues.angle, category: 'dust' },
+        thk: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.thk, category: 'dust' },
+        intensity: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.intensity, category: 'dust' },
+        darklane: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.darklane, category: 'dust' },
+        frazzle: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.frazzle, category: 'dust' },
+        halo: { type: 'range', min: 0.2, max: 2, step: 0.01, default: defaultValues.halo, category: 'dust' },
+        falloff: { type: 'range', min: 0.5, max: 3, step: 0.01, default: defaultValues.falloff, category: 'dust' },
+
+        // Keep original keys, but show them as "Fade" in UI (these control brightness fade)
+        taperStyle: { type: 'select', options: ['linear', 'gaussian'], default: defaultValues.taperStyle, category: 'dust', label: 'Taper Style' },
+        taperStart: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.taperStart, category: 'dust', label: 'Fade Start' },
+        taperEnd: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.taperEnd, category: 'dust', label: 'Fade End' },
+
+        // NEW: width taper controls (this is the real "thinning" effect)
+        widthTaperStart: { type: 'range', min: 0, max: 1, step: 0.01, default: 0, category: 'dust', label: 'Taper Width Start' },
+        widthTaperEnd: { type: 'range', min: 0, max: 1, step: 0.01, default: 0, category: 'dust', label: 'Taper Width End' },
+
+        dustColor: { type: 'color', default: defaultValues.dustColor, category: 'dust' },
+        tintColor: { type: 'color', default: defaultValues.tintColor, category: 'dust' },
+
+        // Star controls
+        starCount: { type: 'range', min: 0.1, max: 3, step: 0.1, default: defaultValues.starCount, category: 'stars' },
+        starColorVar: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.starColorVar, category: 'stars' },
+        starTwinkle: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.starTwinkle, category: 'stars' },
+        starBias: { type: 'range', min: -1, max: 1, step: 0.01, default: defaultValues.starBias, category: 'stars' },
+
+        // Background controls
+        bgTop: { type: 'color', default: defaultValues.bgTop, category: 'background' },
+        bgBottom: { type: 'color', default: defaultValues.bgBottom, category: 'background' },
+        bgDir: { type: 'select', options: ['vertical', 'diagonal', 'radial'], default: defaultValues.bgDir, category: 'background' },
+
+        // Vignette controls
+        vignetteTL: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteTL, category: 'vignette' },
+        vignetteTR: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteTR, category: 'vignette' },
+        vignetteBL: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteBL, category: 'vignette' },
+        vignetteBR: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteBR, category: 'vignette' },
+        vignetteTop: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteTop, category: 'vignette' },
+        vignetteBottom: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteBottom, category: 'vignette' },
+        vignetteLeft: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteLeft, category: 'vignette' },
+        vignetteRight: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteRight, category: 'vignette' }
+      };
+
+      // === ControlRenderer - Generate HTML controls from configuration ===
+      class ControlRenderer {
+        constructor() {
+          this.controlGroups = {
+            dust: { title: 'Dust Controls', separator: true },
+            stars: { title: 'Star Controls', separator: true },
+            background: { title: 'Background Controls', separator: true },
+            vignette: { title: 'Vignette Controls', separator: true }
+          };
+        }
+
+        // Generate HTML for a single control
+        generateControlHTML(id, config) {
+          const { type, min, max, step, default: defaultValue, options, label } = config;
+          const labelText = label || this.formatLabel(id);
+
+          switch (type) {
+            case 'range':
+              return `
+                <label>
+                  ${labelText}
+                  <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${defaultValue}" />
+                </label>`;
+
+            case 'color':
+              return `
+                <label>
+                  ${labelText} <input id="${id}" type="color" value="${defaultValue}" />
+                </label>`;
+
+            case 'select':
+              const optionHTML = options.map(opt =>
+                `<option value="${opt}" ${opt === defaultValue ? 'selected' : ''}>${this.formatLabel(opt)}</option>`
+              ).join('');
+              return `
+                <label>
+                  ${labelText}
+                  <select id="${id}">
+                    ${optionHTML}
+                  </select>
+                </label>`;
+
+            default:
+              return '';
+          }
+        }
+
+        // Format control IDs to readable labels
+        formatLabel(id) {
+          return id
+            .replace(/([A-Z])/g, ' $1')
+            .replace(/^./, str => str.toUpperCase())
+            .replace(/([a-z])([A-Z])/g, '$1 $2')
+            .replace(/\b\w/g, l => l.toUpperCase());
+        }
+
+        // Generate all controls HTML
+        generateAllControlsHTML() {
+          let html = '';
+
+          Object.entries(this.controlGroups).forEach(([category, groupInfo]) => {
+            if (groupInfo.separator) {
+              html += '\n      <hr style="opacity: 0.12" />\n';
+            }
+
+            // Group controls by category
+            const categoryControls = Object.entries(ControlConfig)
+              .filter(([, config]) => config.category === category)
+              .sort(([a], [b]) => a.localeCompare(b));
+
+            categoryControls.forEach(([id, config]) => {
+              html += '\n      ' + this.generateControlHTML(id, config);
+            });
+          });
+
+          return html;
+        }
+
+        // Render controls into the DOM
+        renderControls() {
+          const controlsContainer = document.getElementById('controls');
+          if (!controlsContainer) return;
+
+          // Generate the controls HTML
+          const controlsHTML = this.generateAllControlsHTML();
+
+          // Replace the existing controls (keeping the button row)
+          const buttonRow = controlsContainer.querySelector('div').outerHTML;
+          controlsContainer.innerHTML = buttonRow + controlsHTML;
+        }
+      }
+
+      // === Constants - Extract all magic numbers and configuration values ===
+      const Constants = {
+        // Canvas and rendering
+        DUST_LAYER_BLUR_SCALE: 1.6,
+        STAR_BASE_COUNT_MULTIPLIER: 1200,
+        STAR_GLOW_RADIUS_MULTIPLIER: 2.5,
+        STAR_MIN_GLOW_RADIUS: 0.8,
+        VIGNETTE_EDGE_GRADIENT_STOP: 0.6,
+        VIGNETTE_EDGE_LERP_FACTOR: 0.7,
+        VIGNETTE_CORNER_GRADIENT_STOP: 0.4,
+        VIGNETTE_CORNER_LERP_FACTOR: 0.6,
+        VIGNETTE_CORNER_RADIUS_FACTOR: 0.6,
+
+        // Animation and performance
+        SIN_TABLE_SIZE: 2048,
+        RESIZE_DEBOUNCE_MS: 120,
+        STAR_TWINKLE_ANGLE_STEP: 0.04,
+        STAR_TWINKLE_MIN_RADIUS: 0.15,
+        STAR_TWINKLE_RADIUS_MULTIPLIER: 0.5,
+        STAR_BRIGHTNESS_BASE: 85,
+        STAR_BRIGHTNESS_VARIATION: 15,
+        STAR_ALPHA_BASE: 0.55,
+        STAR_ALPHA_VARIATION: 0.45,
+        STAR_HUE_BASE: 210,
+        STAR_HUE_VARIATION: 80,
+        STAR_RADIUS_MULTIPLIER: 1.8,
+
+        // Dust generation
+        DUST_BAND_BASE_THICKNESS: 0.08,
+        DUST_BAND_MAX_THICKNESS: 0.25,
+        DUST_FBM_SCALE: 0.0025,
+        DUST_FBM_OFFSET: 1000,
+        DUST_FBM_OCTAVES: 5,
+        DUST_LANE_FBM_SCALE: 0.02,
+        DUST_LANE_FBM_OCTAVES: 4,
+        DUST_TENDRIL_FBM_SCALE: 0.05,
+        DUST_TENDRIL_FBM_OCTAVES: 2,
+        DUST_LANE_GAUSS_MULTIPLIER: 0.25,
+        DUST_LANE_NOISE_BASE: 0.6,
+        DUST_LANE_NOISE_MULTIPLIER: 1.2,
+        DUST_TINT_MULTIPLIER: 0.5,
+        DUST_ALPHA_EXPONENT: 0.8,
+        DUST_TAPER_GAUSSIAN_EXPONENT: 2.2,
+
+        // Performance optimization
+        MOBILE_DPR_MAX: 1,
+        DESKTOP_DPR_MAX: 1.5,
+        STAR_FRAME_SKIP_HIGH: 1,
+        STAR_FRAME_SKIP_MEDIUM: 2,
+        STAR_FRAME_SKIP_LOW: 4,
+        STAR_TWINKLE_HIGH_THRESHOLD: 0.6,
+        STAR_TWINKLE_MEDIUM_THRESHOLD: 0.3,
+        STAR_BIAS_EXPONENT: 1.5,
+
+        // UI and interaction
+        CONTROLS_MAX_WIDTH: 320,
+        CONTROLS_MAX_HEIGHT_PERCENT: 80,
+        CONTROL_BUTTON_PADDING: '6px 8px',
+        CONTROL_BUTTON_BORDER_RADIUS: '6px',
+        TOGGLE_BUTTON_Z_INDEX: 11,
+        CONTROLS_Z_INDEX: 10,
+        DUST_LAYER_Z_INDEX: 2
+      };
+
+      // === ControlManager - DOM operations with caching and batch processing ===
+      class ControlManager {
+        constructor() {
+          this.cache = new Map();
+          // FIX: Removed batching system which caused the import bug.
+          // Updates are now synchronous and immediate.
+        }
+
+        // Get DOM element with caching
+        getElement(id) {
+          if (!this.cache.has(id)) {
+            this.cache.set(id, document.getElementById(id));
+          }
+          return this.cache.get(id);
+        }
+
+        // Get multiple elements at once
+        getElements(ids) {
+          const elements = {};
+          ids.forEach(id => {
+            elements[id] = this.getElement(id);
+          });
+          return elements;
+        }
+
+        // Get control value with type conversion
+        getValue(id) {
+          const element = this.getElement(id);
+          if (!element) return null;
+
+          const config = ControlConfig[id];
+          if (!config) return element.value;
+
+          switch (config.type) {
+            case 'range':
+              return +element.value;
+            case 'color':
+              return element.value;
+            case 'select':
+              return element.value;
+            default:
+              return element.value;
+          }
+        }
+
+        // Set control value
+        setValue(id, value) {
+          const element = this.getElement(id);
+          if (!element) return false;
+
+          element.value = value;
+          return true;
+        }
+        
+        // Get all control values
+        getAllValues() {
+          const values = {};
+          Object.keys(ControlConfig).forEach(id => {
+            values[id] = this.getValue(id);
+          });
+          return values;
+        }
+
+        // Set multiple values at once
+        setAllValues(values) {
+          // FIX: Directly iterate and set values instead of batching.
+          Object.entries(values).forEach(([id, value]) => {
+            this.setValue(id, value);
+          });
+        }
+
+        // Get controls by category
+        getControlsByCategory(category) {
+          return Object.keys(ControlConfig).filter(id => ControlConfig[id].category === category);
+        }
+
+        // Get controls that trigger specific actions
+        getControlsForAction(action) {
+          const actionMap = {
+            regenerateDust: [
+              'angle', 'thk', 'intensity', 'darklane', 'frazzle',
+              'halo', 'falloff', 'dustColor', 'tintColor',
+              // fade controls (old behavior)
+              'taperStart', 'taperEnd', 'taperStyle',
+              // new width taper controls
+              'widthTaperStart', 'widthTaperEnd'
+            ],
+            regenerateStars: ['starCount', 'starColorVar', 'starBias'],
+            render: ['starTwinkle', 'vignetteTL', 'vignetteTR', 'vignetteBL', 'vignetteBR', 'vignetteTop', 'vignetteBottom', 'vignetteLeft', 'vignetteRight', 'bgTop', 'bgBottom', 'bgDir']
+          };
+          return actionMap[action] || [];
+        }
+      }
+
+      // === EventSystem - Consistent event listener registration ===
+      class EventSystem {
+        constructor() {
+          this.listeners = new Map();
+        }
+
+        // Add event listener
+        on(elementId, event, handler) {
+          const element = document.getElementById(elementId);
+          if (!element) return false;
+
+          if (!this.listeners.has(elementId)) {
+            this.listeners.set(elementId, new Map());
+          }
+
+          const elementListeners = this.listeners.get(elementId);
+          if (!elementListeners.has(event)) {
+            elementListeners.set(event, new Set());
+          }
+
+          elementListeners.get(event).add(handler);
+          element.addEventListener(event, handler);
+          return true;
+        }
+
+        // Remove event listener
+        off(elementId, event, handler) {
+          const element = document.getElementById(elementId);
+          if (!element) return false;
+
+          if (!this.listeners.has(elementId)) return false;
+
+          const elementListeners = this.listeners.get(elementId);
+          if (!elementListeners.has(event)) return false;
+
+          const handlers = elementListeners.get(event);
+          if (!handlers.has(handler)) return false;
+
+          handlers.delete(handler);
+          element.removeEventListener(event, handler);
+          return true;
+        }
+
+        // Remove all listeners for an element
+        removeAllListeners(elementId) {
+          if (!this.listeners.has(elementId)) return false;
+
+          const element = document.getElementById(elementId);
+          if (!element) return false;
+
+          const elementListeners = this.listeners.get(elementId);
+          elementListeners.forEach((handlers, event) => {
+            handlers.forEach(handler => {
+              element.removeEventListener(event, handler);
+            });
+          });
+
+          this.listeners.delete(elementId);
+          return true;
+        }
+
+        // Setup common control patterns
+        setupControlListeners() {
+          // Dust regeneration controls
+          controlManager.getControlsForAction('regenerateDust').forEach(id => {
+            this.on(id, 'input', () => regenerateDust(true));
+          });
+
+          // Star regeneration controls
+          controlManager.getControlsForAction('regenerateStars').forEach(id => {
+            this.on(id, 'input', () => regenerateStars(false));
+          });
+
+          // Render controls
+          controlManager.getControlsForAction('render').forEach(id => {
+            this.on(id, 'input', () => {
+              if (!animating) renderOnce();
+            });
+          });
+
+          // Special handlers
+          this.on('starTwinkle', 'input', () => {
+            if (controlManager.getValue('starTwinkle') > 0 && !animating) {
+              // If twinkle is turned on and we are not animating, start the loop.
+              animating = true;
+              frame = 0;
+              render();
+            }
+            // If twinkle is turned off, the render() loop will stop itself.
+          });
+
+          this.on('regen', 'click', () => {
+            regenerateStars(true);
+            regenerateDust(true);
+          });
+
+          this.on('download', 'click', () => {
+            const link = document.createElement('a');
+            link.download = 'milky-way.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+          });
+
+          this.on('logValues', 'click', () => {
+            const values = controlManager.getAllValues();
+            console.log('Current control values:');
+            console.log(JSON.stringify(values, null, 2)); // Use stringify for easy copying
+          });
+
+          this.on('importValues', 'click', () => {
+            const jsonInput = prompt('Paste the control values JSON here:');
+            if (!jsonInput) return;
+
+            try {
+              const values = JSON.parse(jsonInput);
+              if (typeof values !== 'object' || values === null) {
+                alert('Invalid JSON: must be an object');
+                return;
+              }
+
+              // FIX: This now happens synchronously.
+              controlManager.setAllValues(values);
+
+              // Now that values are set, regenerate everything.
+              regenerateDust(true);
+              regenerateStars(true);
+
+              // FIX: Always do a single render to apply all effects immediately.
+              renderOnce();
+
+              alert(`Successfully applied ${Object.keys(values).length} control values.`);
+            } catch (e) {
+              alert('Invalid JSON format: ' + e.message);
+            }
+          });
+
+          this.on('loadDefaults', 'click', () => {
+            // Apply default values from the loaded JSON file
+            controlManager.setAllValues(defaultValues);
+
+            // Regenerate stars and dust with the default values
+            regenerateDust(true);
+            regenerateStars(true);
+
+            // Render once to apply all effects immediately
+            renderOnce();
+
+            alert('Default values loaded and applied successfully.');
+          });
+
+          this.on('toggleButton', 'click', () => {
+            const ctrl = document.getElementById('controls');
+            const toggleBtn = document.getElementById('toggleButton');
+            ctrl.classList.toggle('hidden');
+            toggleBtn.textContent = ctrl.classList.contains('hidden') ? 'Show Controls' : 'Hide Controls';
+          });
+        }
+      }
+
+      // === Setup canvases and contexts ===
+      const canvas = document.getElementById("c");
+
+      // Create a visible dust layer canvas that will use a small dynamic blur + mix-blend-mode: screen.
+      // NOTE: we intentionally start with no blur; blur is set dynamically in regenerateDust
+      let dustLayer = document.getElementById("dustLayer");
+      if (!dustLayer) {
+        dustLayer = document.createElement("canvas");
+        dustLayer.id = "dustLayer";
+        dustLayer.style.position = "fixed";
+        dustLayer.style.left = "0";
+        dustLayer.style.top = "0";
+        dustLayer.style.width = "100vw";
+        dustLayer.style.height = "100vh";
+        dustLayer.style.pointerEvents = "none";
+        dustLayer.style.zIndex = Constants.DUST_LAYER_Z_INDEX.toString();
+        dustLayer.style.mixBlendMode = "screen";
+        dustLayer.style.filter = `none`; // dynamic blur will be computed per-image
+        document.body.appendChild(dustLayer);
+      }
+
+      const ctx = canvas.getContext("2d");
+      const dustLayerCtx = dustLayer.getContext("2d");
+
+      // === Adaptive DPR ===
+      function getAdaptiveDPR() {
+        const deviceDPR = window.devicePixelRatio || 1;
+        const isMobile =
+          /Mobi|Android|iP(ad|hone|od)|Phone/i.test(navigator.userAgent) ||
+          ("ontouchstart" in window && navigator.maxTouchPoints > 0);
+        if (isMobile) return Math.min(Constants.MOBILE_DPR_MAX, deviceDPR);
+        return Math.min(Constants.DESKTOP_DPR_MAX, deviceDPR);
+      }
+      let DPR = getAdaptiveDPR();
+
+      // Simple debounce for resize
+      let resizeTimer = null;
+      function resize() {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          setAllCanvasPixelSizes(); // Use the synchronous sizing function
+          regenerateStars(true);
+          regenerateDust(true);
+          if (!animating) renderOnce();
+          resizeTimer = null;
+        }, Constants.RESIZE_DEBOUNCE_MS);
+      }
+
+      // === Random / noise helpers ===
+      function mulberry32(a) {
+        return function () {
+          var t = (a += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+      function smoothstep(t) { return t * t * (3 - 2 * t); }
+      function fract(x) { return x - Math.floor(x); }
+      function hashSimple(x, y) { return fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123); }
+      function noise2D(x, y) {
+        const xi = Math.floor(x), yi = Math.floor(y);
+        const xf = x - xi, yf = y - yi;
+        const a = hashSimple(xi, yi), b = hashSimple(xi + 1, yi),
+              c = hashSimple(xi, yi + 1), d = hashSimple(xi + 1, yi + 1);
+        const u = smoothstep(xf), v = smoothstep(yf);
+        return lerp(lerp(a, b, u), lerp(c, d, u), v);
+      }
+      function fbm(x, y, octaves = 5) {
+        let v = 0, amp = 0.5, freq = 1;
+        for (let i = 0; i < octaves; i++) {
+          v += amp * noise2D(x * freq, y * freq);
+          freq *= 2;
+          amp *= 0.5;
+        }
+        return v;
+      }
+
+      // === Stars (pre-rendered) ===
+      let starField = [];
+      let starSeed = localStorage.getItem("milkyStarsSeed")
+        ? Number(localStorage.getItem("milkyStarsSeed"))
+        : Math.floor(Math.random() * 1e9);
+      const starBaseCanvas = document.createElement("canvas");
+      const starBaseCtx = starBaseCanvas.getContext("2d");
+      const starOverlayCanvas = document.createElement("canvas");
+      const starOverlayCtx = starOverlayCanvas.getContext("2d");
+
+      // sine lookup table to reduce trig costs
+      const sinTable = new Float32Array(Constants.SIN_TABLE_SIZE);
+      for (let i = 0; i < Constants.SIN_TABLE_SIZE; i++)
+        sinTable[i] = Math.sin((i / Constants.SIN_TABLE_SIZE) * Math.PI * 2);
+      function sinLookup(angle) {
+        const twoPi = Math.PI * 2;
+        angle = angle % twoPi;
+        if (angle < 0) angle += twoPi;
+        const idx = Math.floor((angle / twoPi) * Constants.SIN_TABLE_SIZE) & (Constants.SIN_TABLE_SIZE - 1);
+        return sinTable[idx];
+      }
+
+      function regenerateStars(renewSeed = true) {
+        if (renewSeed) {
+          starSeed = Math.floor(Math.random() * 1e9);
+          localStorage.setItem("milkyStarsSeed", String(starSeed));
+        }
+        const rng = mulberry32(starSeed);
+        const w = canvas.width, h = canvas.height;
+        const baseCount = (w * h) / Constants.STAR_BASE_COUNT_MULTIPLIER;
+        const factor = controlManager.getValue("starCount");
+        const count = Math.max(10, Math.floor(baseCount * factor));
+        const colorVar = controlManager.getValue("starColorVar");
+        const bias = controlManager.getValue("starBias");
+        const exp = Math.exp(bias * Constants.STAR_BIAS_EXPONENT);
+
+        starField = new Array(count);
+        for (let i = 0; i < count; i++) {
+          const x = Math.floor(rng() * w);
+          const yNorm = Math.pow(rng(), exp);
+          const y = Math.floor(yNorm * h);
+          const r = Math.pow(rng(), 2) * Constants.STAR_RADIUS_MULTIPLIER * DPR;
+          const hue = Constants.STAR_HUE_BASE + (rng() - 0.5) * Constants.STAR_HUE_VARIATION * colorVar;
+          const brightness = Constants.STAR_BRIGHTNESS_BASE + Math.floor(rng() * Constants.STAR_BRIGHTNESS_VARIATION);
+          const alpha = Constants.STAR_ALPHA_BASE + rng() * Constants.STAR_ALPHA_VARIATION;
+          const phase = rng() * Math.PI * 2;
+          starField[i] = { x, y, r, hue, brightness, alpha, phase };
+        }
+
+        starBaseCtx.clearRect(0, 0, w, h);
+        for (let s of starField) {
+          starBaseCtx.save();
+          starBaseCtx.globalCompositeOperation = "lighter";
+          starBaseCtx.fillStyle = `hsla(${s.hue},25%,${s.brightness}%,${s.alpha})`;
+          starBaseCtx.beginPath();
+          starBaseCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          starBaseCtx.fill();
+          if (s.r > Constants.STAR_MIN_GLOW_RADIUS) {
+            starBaseCtx.filter = `blur(${s.r * Constants.STAR_GLOW_RADIUS_MULTIPLIER}px)`;
+            starBaseCtx.globalAlpha = s.alpha * 0.45;
+            starBaseCtx.beginPath();
+            starBaseCtx.arc(s.x, s.y, s.r * Constants.STAR_GLOW_RADIUS_MULTIPLIER, 0, Math.PI * 2);
+            starBaseCtx.fill();
+            starBaseCtx.filter = "none";
+            starBaseCtx.globalAlpha = 1;
+          }
+          starBaseCtx.restore();
+        }
+        starOverlayCtx.clearRect(0, 0, w, h);
+      }
+
+      // === Color helper ===
+      function hexToRgb(hex) {
+        const bigint = parseInt(hex.slice(1), 16);
+        return [(bigint >> 16) & 255, (bigint >> 8) & 255, bigint & 255];
+      }
+      
+      // REFACTOR: Vignette canvas is now a script-level variable, not a global.
+      const vignetteCanvas = document.createElement('canvas');
+      const vignetteCtx = vignetteCanvas.getContext('2d');
+
+      // === Vignette function ===
+      function applyVignette() {
+        const w = canvas.width;
+        const h = canvas.height;
+        
+        // Update canvas size if needed
+        if (vignetteCanvas.width !== w || vignetteCanvas.height !== h) {
+          vignetteCanvas.width = w;
+          vignetteCanvas.height = h;
+        }
+        
+        const tl = controlManager.getValue("vignetteTL");
+        const tr = controlManager.getValue("vignetteTR");
+        const bl = controlManager.getValue("vignetteBL");
+        const br = controlManager.getValue("vignetteBR");
+        const top = controlManager.getValue("vignetteTop");
+        const bottom = controlManager.getValue("vignetteBottom");
+        const left = controlManager.getValue("vignetteLeft");
+        const right = controlManager.getValue("vignetteRight");
+
+        vignetteCtx.clearRect(0, 0, w, h);
+
+        if (top > 0) {
+          const grad = vignetteCtx.createLinearGradient(0, 0, 0, h * 0.4);
+          grad.addColorStop(0, `rgba(0,0,0,${top})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(0, 0, w, h * 0.4);
+        }
+        if (bottom > 0) {
+          const grad = vignetteCtx.createLinearGradient(0, h, 0, h - h * 0.4);
+          grad.addColorStop(0, `rgba(0,0,0,${bottom})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(0, h - h * 0.4, w, h * 0.4);
+        }
+        if (left > 0) {
+          const grad = vignetteCtx.createLinearGradient(0, 0, w * 0.4, 0);
+          grad.addColorStop(0, `rgba(0,0,0,${left})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(0, 0, w * 0.4, h);
+        }
+        if (right > 0) {
+          const grad = vignetteCtx.createLinearGradient(w, 0, w - w * 0.4, 0);
+          grad.addColorStop(0, `rgba(0,0,0,${right})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(w - w * 0.4, 0, w * 0.4, h);
+        }
+        if (tl > 0) {
+          const grad = vignetteCtx.createRadialGradient(0, 0, 0, 0, 0, Math.max(w,h) * 0.5);
+          grad.addColorStop(0, `rgba(0,0,0,${tl})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(0, 0, w, h);
+        }
+        if (tr > 0) {
+          const grad = vignetteCtx.createRadialGradient(w, 0, 0, w, 0, Math.max(w,h) * 0.5);
+          grad.addColorStop(0, `rgba(0,0,0,${tr})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(0, 0, w, h);
+        }
+        if (bl > 0) {
+          const grad = vignetteCtx.createRadialGradient(0, h, 0, 0, h, Math.max(w,h) * 0.5);
+          grad.addColorStop(0, `rgba(0,0,0,${bl})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(0, 0, w, h);
+        }
+        if (br > 0) {
+          const grad = vignetteCtx.createRadialGradient(w, h, 0, w, h, Math.max(w,h) * 0.5);
+          grad.addColorStop(0, `rgba(0,0,0,${br})`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          vignetteCtx.fillStyle = grad;
+          vignetteCtx.fillRect(0, 0, w, h);
+        }
+
+        ctx.globalCompositeOperation = "multiply";
+        ctx.drawImage(vignetteCanvas, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+      }
+
+      // === Dust — DRAW DIRECTLY INTO VISIBLE dustLayer CANVAS ===
+      function regenerateDust(force = false) {
+        const w = dustLayer.width, h = dustLayer.height;
+        const paramsKey = [
+          w, h, controlManager.getValue("angle"), controlManager.getValue("thk"),
+          controlManager.getValue("intensity"), controlManager.getValue("darklane"),
+          controlManager.getValue("frazzle"), controlManager.getValue("halo"),
+          controlManager.getValue("falloff"), controlManager.getValue("taperStart"),
+          controlManager.getValue("taperEnd"), controlManager.getValue("taperStyle"),
+          controlManager.getValue("widthTaperStart"), controlManager.getValue("widthTaperEnd"),
+          controlManager.getValue("dustColor"), controlManager.getValue("tintColor"),
+        ].join("|");
+
+        if (!force && dustLayer._lastKey === paramsKey) return;
+        dustLayer._lastKey = paramsKey;
+
+        const angleDeg = controlManager.getValue("angle"),
+          thickness = controlManager.getValue("thk"),
+          intensity = controlManager.getValue("intensity"),
+          darkLane = controlManager.getValue("darklane"),
+          frazzle = controlManager.getValue("frazzle"),
+          haloFactor = controlManager.getValue("halo"),
+          falloff = controlManager.getValue("falloff"),
+          fadeStart = controlManager.getValue("taperStart"),
+          fadeEnd = controlManager.getValue("taperEnd"),
+          taperStyle = controlManager.getValue("taperStyle"),
+          widthTaperStart = controlManager.getValue("widthTaperStart") || 0,
+          widthTaperEnd = controlManager.getValue("widthTaperEnd") || 0,
+          dustColor = hexToRgb(controlManager.getValue("dustColor")),
+          tintColor = hexToRgb(controlManager.getValue("tintColor"));
+        
+        const angle = (Math.PI / 180) * angleDeg;
+        const bandThickness = h * Constants.DUST_BAND_BASE_THICKNESS + thickness * h * Constants.DUST_BAND_MAX_THICKNESS;
+        // haloThickness is derived from bandThicknessScaled below per-column
+        const img = dustLayerCtx.createImageData(w, h);
+        const cosA = Math.cos(angle), sinA = Math.sin(angle);
+
+        // minimal width scale to avoid blowups when taper is 1.0
+        const MIN_WIDTH_SCALE = 0.22;
+
+        //
+        // Compute an *average* widthScale across the band so we can set a dynamic global blur
+        // that follows the taper (avoids the thin-end being swamped by a large fixed blur).
+        //
+        let sumWidth = 0;
+        let sampleCount = 0;
+        const sampleStep = Math.max(1, Math.floor(w / 120)); // sample ~120 columns for average
+        for (let sx = 0; sx < w; sx += sampleStep) {
+          const cx = sx - w / 2;
+          // approximate using center row (cy=0) to determine local xRot
+          const xRotSample = cx * cosA;
+          const tSample = Math.abs(xRotSample) / (w / 2);
+          const sideLeftSample = xRotSample < 0;
+          const widthTaperAmtSample = sideLeftSample ? widthTaperStart : widthTaperEnd;
+          let widthScaleSample = 1;
+          if (widthTaperAmtSample > 0) {
+            if (taperStyle === "linear") widthScaleSample = 1 - widthTaperAmtSample * Math.min(1, tSample);
+            else {
+              const g = 1 - Math.exp(-Math.pow(tSample * Constants.DUST_TAPER_GAUSSIAN_EXPONENT, 2));
+              widthScaleSample = 1 - widthTaperAmtSample * g;
+            }
+          }
+          widthScaleSample = Math.max(widthScaleSample, MIN_WIDTH_SCALE);
+          sumWidth += widthScaleSample;
+          sampleCount++;
+        }
+        const avgWidthScale = sampleCount > 0 ? (sumWidth / sampleCount) : 1;
+
+        // set a dynamic blur proportional to avg width scale (keeps halo natural on tapered end)
+        // smaller avgWidthScale -> smaller blur so thin band remains crisp.
+        const blurPx = Math.max(0, DPR * Constants.DUST_LAYER_BLUR_SCALE * avgWidthScale);
+        dustLayer.style.filter = `blur(${blurPx.toFixed(2)}px)`;
+
+        for (let px = 0; px < w; px++) {
+          for (let py = 0; py < h; py++) {
+            const idx = (py * w + px) * 4;
+            const cx = px - w / 2, cy = py - h / 2;
+            const xRot = cx * cosA + cy * sinA, yRot = -cx * sinA + cy * cosA;
+
+            const t = Math.abs(xRot) / (w / 2);
+            const sideIsLeft = xRot < 0;
+
+            // --- Fade factor (old behaviour, controls brightness fade) ---
+            const fadeAmt = sideIsLeft ? fadeStart : fadeEnd;
+            let fadeFactor = 1;
+            if (fadeAmt > 0) {
+              if (taperStyle === "linear") fadeFactor = 1 - fadeAmt * Math.min(1, t);
+              else {
+                const g = 1 - Math.exp(-Math.pow(t * Constants.DUST_TAPER_GAUSSIAN_EXPONENT, 2));
+                fadeFactor = 1 - fadeAmt * g;
+              }
+            }
+
+            // --- Width taper (new behaviour, shrinks band thickness while preserving texture density) ---
+            const widthTaperAmt = sideIsLeft ? widthTaperStart : widthTaperEnd;
+            let widthScale = 1;
+            if (widthTaperAmt > 0) {
+              if (taperStyle === "linear") widthScale = 1 - widthTaperAmt * Math.min(1, t);
+              else {
+                const g = 1 - Math.exp(-Math.pow(t * Constants.DUST_TAPER_GAUSSIAN_EXPONENT, 2));
+                widthScale = 1 - widthTaperAmt * g;
+              }
+            }
+            // Clamp widthScale to avoid extreme noise scaling
+            widthScale = Math.max(widthScale, MIN_WIDTH_SCALE);
+
+            // scaled thicknesses (band + halo)
+            const bandThicknessScaled = bandThickness * widthScale;
+            const haloThickness = bandThicknessScaled * haloFactor;
+
+            // scale noise sampling inversely to widthScale so texture density stays visually consistent
+            const invScale = 1 / widthScale;
+            const fbmScale = Constants.DUST_FBM_SCALE * invScale;
+            const laneFbmScale = Constants.DUST_LANE_FBM_SCALE * invScale;
+            const tendrilFbmScale = Constants.DUST_TENDRIL_FBM_SCALE * invScale;
+
+            // --- Density calculation (uses scaled noise but DOES NOT multiply final density by widthScale) ---
+            const gauss = Math.exp(-(yRot * yRot) / (2 * haloThickness * haloThickness * falloff));
+            const n = fbm(px * fbmScale, py * fbmScale + Constants.DUST_FBM_OFFSET, Constants.DUST_FBM_OCTAVES);
+            let density = gauss * (0.5 + n * 1.5) * intensity * fadeFactor;
+
+            // lane / tendrils use scaled band thickness and scaled noise
+            const laneGauss = Math.exp(-(yRot * yRot) / (2 * (bandThicknessScaled * Constants.DUST_LANE_GAUSS_MULTIPLIER) ** 2));
+            const laneNoise = fbm(px * laneFbmScale, py * laneFbmScale, Constants.DUST_LANE_FBM_OCTAVES);
+            const tendrilNoise = fbm(px * tendrilFbmScale, py * tendrilFbmScale, Constants.DUST_TENDRIL_FBM_OCTAVES);
+            const laneMask = laneGauss * (Constants.DUST_LANE_NOISE_BASE + Constants.DUST_LANE_NOISE_MULTIPLIER * laneNoise + frazzle * tendrilNoise);
+            density *= 1.0 - laneMask * darkLane;
+            density = Math.max(0, Math.min(1, density));
+
+            const r = dustColor[0] * density + tintColor[0] * density * Constants.DUST_TINT_MULTIPLIER;
+            const g = dustColor[1] * density + tintColor[1] * density * Constants.DUST_TINT_MULTIPLIER;
+            const b = dustColor[2] * density + tintColor[2] * density * Constants.DUST_TINT_MULTIPLIER;
+            img.data[idx] = r;
+            img.data[idx + 1] = g;
+            img.data[idx + 2] = b;
+            img.data[idx + 3] = 255 * Math.pow(density, Constants.DUST_ALPHA_EXPONENT);
+          }
+        }
+        dustLayerCtx.putImageData(img, 0, 0);
+      }
+
+      // === Render loop & throttling ===
+      let frame = 0;
+      let animating = true;
+
+      function computeFrameSkip(twinkle) {
+        if (twinkle <= 0) return Infinity;
+        if (twinkle >= Constants.STAR_TWINKLE_HIGH_THRESHOLD) return Constants.STAR_FRAME_SKIP_HIGH;
+        if (twinkle >= Constants.STAR_TWINKLE_MEDIUM_THRESHOLD) return Constants.STAR_FRAME_SKIP_MEDIUM;
+        return Constants.STAR_FRAME_SKIP_LOW;
+      }
+
+      function render() {
+        const w = canvas.width, h = canvas.height;
+        const twinkle = controlManager.getValue("starTwinkle");
+        const frameSkip = computeFrameSkip(twinkle);
+
+        if (frameSkip !== Infinity && frame % frameSkip === 0) {
+          starOverlayCtx.clearRect(0, 0, w, h);
+          if (twinkle > 0) {
+            for (let s of starField) {
+              const angle = frame * Constants.STAR_TWINKLE_ANGLE_STEP + s.phase;
+              const t = 0.5 + 0.5 * sinLookup(angle);
+              const a = lerp(1 - twinkle, 1, t) * s.alpha;
+              starOverlayCtx.save();
+              starOverlayCtx.globalCompositeOperation = "lighter";
+              starOverlayCtx.fillStyle = `hsla(${s.hue},25%,${s.brightness}%,${a})`;
+              starOverlayCtx.beginPath();
+              starOverlayCtx.arc(s.x, s.y, Math.max(Constants.STAR_TWINKLE_MIN_RADIUS, s.r * Constants.STAR_TWINKLE_RADIUS_MULTIPLIER), 0, Math.PI * 2);
+              starOverlayCtx.fill();
+              starOverlayCtx.restore();
+            }
+          }
+        }
+
+        ctx.clearRect(0, 0, w, h);
+        const top = controlManager.getValue("bgTop"), bottom = controlManager.getValue("bgBottom"), dir = controlManager.getValue("bgDir");
+        let g;
+        if (dir === "vertical") g = ctx.createLinearGradient(0, 0, 0, h);
+        else if (dir === "diagonal") g = ctx.createLinearGradient(0, 0, w, h);
+        else g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h));
+        g.addColorStop(0, top);
+        g.addColorStop(1, bottom);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.drawImage(starBaseCanvas, 0, 0);
+        ctx.drawImage(starOverlayCanvas, 0, 0);
+        applyVignette();
+
+        frame++;
+        if (controlManager.getValue("starTwinkle") > 0) {
+          animating = true;
+          requestAnimationFrame(render);
+        } else {
+          animating = false;
+        }
+      }
+
+      function renderOnce() {
+        const prevAnimating = animating;
+        animating = false; // Prevent a new animation frame from being requested
+        render();
+        animating = prevAnimating; // Restore state
+      }
+
+      // === Setup Control and Event Systems ===
+      const controlManager = new ControlManager();
+      const controlRenderer = new ControlRenderer();
+      const eventSystem = new EventSystem();
+
+      controlRenderer.renderControls();
+      eventSystem.setupControlListeners();
+
+      // === Initialization ===
+      function setAllCanvasPixelSizes() {
+        DPR = getAdaptiveDPR();
+        const w = Math.floor(innerWidth * DPR);
+        const h = Math.floor(innerHeight * DPR);
+        canvas.width = w; canvas.height = h;
+        dustLayer.width = w; dustLayer.height = h;
+        starBaseCanvas.width = w; starBaseCanvas.height = h;
+        starOverlayCanvas.width = w; starOverlayCanvas.height = h;
+        // don't set a fixed blur here — regenerateDust will set a dynamic blur based on taper
+        dustLayer.style.width = '100vw';
+        dustLayer.style.height = '100vh';
+      }
+
+      setAllCanvasPixelSizes();
+      regenerateStars(true);
+      regenerateDust(true);
+      if (controlManager.getValue("starTwinkle") > 0) {
+        animating = true;
+        render();
+      } else {
+        animating = false;
+        renderOnce();
+      }
+
+      addEventListener("resize", resize);
+
+    </script>
+  </body>
+</html>
