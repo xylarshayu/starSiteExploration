@@ -305,6 +305,11 @@ class EventSystem {
   }
 }
 
+/* -------------------- Setup & wiring -------------------- */
+const controlManager = new ControlManager();
+const controlRenderer = new ControlRenderer();
+const events = new EventSystem();
+
 /* -------------------- Canvas & Layers -------------------- */
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
@@ -701,10 +706,6 @@ function toggleAnimation(on){
 }
 
 /* -------------------- Setup & wiring -------------------- */
-const controlManager = new ControlManager();
-const controlRenderer = new ControlRenderer();
-const events = new EventSystem();
-
 controlRenderer.renderControls();
 events.setupControlListeners();
 

@@ -293,12 +293,12 @@
         vignetteLeft: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteLeft, category: 'vignette' },
         vignetteRight: { type: 'range', min: 0, max: 1, step: 0.01, default: defaultValues.vignetteRight, category: 'vignette' },
 
-        // Parallax controls
-        starLayer1Parallax: { type: 'range', min: 0, max: 2, step: 0.01, default: 0.0, category: 'parallax', label: 'Star Layer 1 Parallax' },
-        starLayer2Parallax: { type: 'range', min: 0, max: 2, step: 0.01, default: 0.12, category: 'parallax', label: 'Star Layer 2 Parallax' },
-        starLayer3Parallax: { type: 'range', min: 0, max: 2, step: 0.01, default: 0.28, category: 'parallax', label: 'Star Layer 3 Parallax' },
-        dustLayerParallax: { type: 'range', min: 0, max: 2, step: 0.01, default: 0.08, category: 'parallax', label: 'Dust Layer Parallax' },
-        backgroundLayerParallax: { type: 'range', min: 0, max: 2, step: 0.01, default: 0.1, category: 'parallax', label: 'Background Layer Parallax' }
+        // Parallax controls - Optimized for precision around 0.01-0.02 range
+        starLayer1Parallax: { type: 'range', min: -0.01, max: 0.05, step: 0.005, default: 0.0, category: 'parallax', label: 'Star Layer 1 Parallax' },
+        starLayer2Parallax: { type: 'range', min: -0.01, max: 0.05, step: 0.005, default: 0.01, category: 'parallax', label: 'Star Layer 2 Parallax' },
+        starLayer3Parallax: { type: 'range', min: -0.01, max: 0.05, step: 0.005, default: 0.02, category: 'parallax', label: 'Star Layer 3 Parallax' },
+        dustLayerParallax: { type: 'range', min: -0.01, max: 0.05, step: 0.005, default: 0.02, category: 'parallax', label: 'Dust Layer Parallax' },
+        backgroundLayerParallax: { type: 'range', min: -0.01, max: 0.05, step: 0.005, default: 0.0, category: 'parallax', label: 'Background Layer Parallax' }
       };
 
       // === ControlRenderer - Generate HTML controls from configuration ===
